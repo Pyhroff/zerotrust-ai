@@ -16,7 +16,7 @@ This prevents length-extension and separates the two fields unambiguously.
 import hashlib
 import json
 
-from ..crypto.merkle import MerkleTree, verify_proof
+from ..crypto.merkle import MerkleTree, _hash_leaf, verify_proof, verify_proof_from_leaf_hash
 
 
 def _leaf_preimage(test: dict) -> bytes:
@@ -46,14 +46,19 @@ class AuditSuite:
         return self._tests[index]
 
     def inclusion_proof(self, index: int) -> dict:
-        """Proof that test[index] is in the committed suite."""
+        """Proof that test[index] is in the committed suite without leaking plaintext."""
+        leaf_hash = _hash_leaf(_leaf_preimage(self._tests[index]))
         return {
             "index": index,
-            "leaf_preimage": _leaf_preimage(self._tests[index]).hex(),
+            "leaf_hash": leaf_hash.hex(),
             "siblings": self._tree.prove(index),
         }
 
     def verify_inclusion(self, root: bytes, proof: dict) -> bool:
+        if "leaf_hash" in proof:
+            return verify_proof_from_leaf_hash(
+                root, bytes.fromhex(proof["leaf_hash"]), proof["siblings"], proof["index"]
+            )
         leaf = bytes.fromhex(proof["leaf_preimage"])
         return verify_proof(root, leaf, proof["siblings"], proof["index"])
 

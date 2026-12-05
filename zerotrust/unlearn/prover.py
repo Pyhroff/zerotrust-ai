@@ -78,10 +78,16 @@ def operator_attest(
 
 
 def verify_attestation(operator_pk: int, attestation: dict) -> bool:
+    proc_id = attestation.get("procedure_id")
+    if proc_id != PROCEDURE_ID:
+        return False
+    if attestation.get("commitment_M") == attestation.get("commitment_M_prime"):
+        return False
     msg = _attestation_message(
         bytes.fromhex(attestation["commitment_M"]),
         bytes.fromhex(attestation["commitment_d"]),
         bytes.fromhex(attestation["commitment_M_prime"]),
+        procedure_id=proc_id,
     )
     return verify(operator_pk, msg, (attestation["sig"]["R"], attestation["sig"]["s"]))
 
@@ -151,5 +157,10 @@ def verify_proof(proof: dict) -> dict:
 
 # ── Internal ──────────────────────────────────────────────────────────────────
 
-def _attestation_message(C_M: bytes, C_d: bytes, C_M_prime: bytes) -> bytes:
-    return hashlib.sha256(C_M + C_d + C_M_prime + PROCEDURE_ID.encode()).digest()
+def _attestation_message(
+    C_M: bytes,
+    C_d: bytes,
+    C_M_prime: bytes,
+    procedure_id: str = PROCEDURE_ID,
+) -> bytes:
+    return hashlib.sha256(C_M + C_d + C_M_prime + procedure_id.encode()).digest()

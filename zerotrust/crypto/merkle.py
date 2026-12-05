@@ -67,18 +67,18 @@ class MerkleTree:
         return proof
 
 
-def verify_proof(root: bytes, leaf: bytes, proof: list[dict], index: int) -> bool:
-    """Verify an inclusion proof; malformed proofs return False."""
+def verify_proof_from_leaf_hash(root: bytes, leaf_hash: bytes, proof: list[dict], index: int) -> bool:
+    """Verify an inclusion proof from an already-hashed 32-byte leaf digest."""
     if not isinstance(root, bytes) or len(root) != 32:
         return False
-    if not isinstance(leaf, bytes) or not isinstance(proof, list):
+    if not isinstance(leaf_hash, bytes) or len(leaf_hash) != 32 or not isinstance(proof, list):
         return False
     if isinstance(index, bool) or not isinstance(index, int) or index < 0:
         return False
     if index >= (1 << len(proof)):
         return False
 
-    current = _hash_leaf(leaf)
+    current = leaf_hash
     for step in proof:
         if not isinstance(step, dict):
             return False
@@ -93,10 +93,16 @@ def verify_proof(root: bytes, leaf: bytes, proof: list[dict], index: int) -> boo
             return False
         if len(sibling) != 32:
             return False
-        current = (
-            _hash_pair(current, sibling)
-            if position == "right"
-            else _hash_pair(sibling, current)
-        )
+        if position == "right":
+            current = _hash_pair(current, sibling)
+        else:
+            current = _hash_pair(sibling, current)
         index //= 2
     return index == 0 and current == root
+
+
+def verify_proof(root: bytes, leaf: bytes, proof: list[dict], index: int) -> bool:
+    """Verify an inclusion proof; malformed proofs return False."""
+    if not isinstance(leaf, bytes):
+        return False
+    return verify_proof_from_leaf_hash(root, _hash_leaf(leaf), proof, index)

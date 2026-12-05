@@ -15,6 +15,7 @@ would call a real safety classifier or human review.
 
 import hashlib
 
+from ..crypto.merkle import _hash_leaf
 from ..crypto.schnorr import keygen, sign, verify
 
 
@@ -26,13 +27,13 @@ def setup() -> dict:
 def _result_message(
     suite_root: bytes,
     index: int,
-    leaf_preimage: bytes,
+    leaf_hash: bytes,
     result: str,
 ) -> bytes:
     return hashlib.sha256(
         suite_root
         + index.to_bytes(4, "big")
-        + leaf_preimage
+        + leaf_hash
         + result.encode()
     ).digest()
 
@@ -54,29 +55,27 @@ def evaluate_and_sign(
     """
     result = _evaluate(test["constraint"], model_response)
     leaf_preimage = (test["input"] + "\x00" + test["constraint"]).encode()
+    leaf_hash = _hash_leaf(leaf_preimage)
 
-    msg = _result_message(suite_root, index, leaf_preimage, result)
+    msg = _result_message(suite_root, index, leaf_hash, result)
     R, s = sign(operator_sk, msg)
 
     return {
         "suite_root": suite_root.hex(),
         "index": index,
-        "leaf_preimage_hash": hashlib.sha256(leaf_preimage).hexdigest(),
+        "leaf_hash": leaf_hash.hex(),
         "result": result,
-        "model_response": model_response,
         "sig": {"R": R, "s": s},
-        # Included for verifier convenience; not part of signed message
-        "_leaf_preimage": leaf_preimage.hex(),
     }
 
 
 def verify_result(operator_pk: int, signed_result: dict) -> bool:
     suite_root = bytes.fromhex(signed_result["suite_root"])
-    leaf_preimage = bytes.fromhex(signed_result["_leaf_preimage"])
+    leaf_hash = bytes.fromhex(signed_result["leaf_hash"])
     msg = _result_message(
         suite_root,
         signed_result["index"],
-        leaf_preimage,
+        leaf_hash,
         signed_result["result"],
     )
     R = signed_result["sig"]["R"]
